@@ -33,8 +33,8 @@ public class EventoMapper {
         return new EventoResponseDTO(
                 evento.getId(),
                 evento.getNombre(),
-                evento.getFechaInicio().toString(),
-                evento.getFechaFin().toString(),
+                evento.getFechaInicio() == null ? null : evento.getFechaInicio().toString(),
+                evento.getFechaFin() == null ? null : evento.getFechaFin().toString(),
                 evento.getOrganizador() != null ? evento.getOrganizador().getId() : null
         );
     }

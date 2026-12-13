@@ -1,12 +1,383 @@
 openapi: 3.1.0
 info:
-  title: API de gestion de eventos
+  title: API de Gestión de Eventos
   version: v1
-  description: Completa este contrato antes de implementar o modificar cada slice.
-paths: {}
+  description: Contrato de autenticación y CRUD de eventos. Las escrituras de eventos requieren el rol ORGANIZADOR.
+security:
+  - bearerAuth: []
+paths:
+  /auth/register:
+    post:
+      operationId: registrarUsuario
+      summary: Registrar una cuenta con el rol PARTICIPANTE
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/Credenciales'
+      responses:
+        '201':
+          description: Cuenta creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '400':
+          $ref: '#/components/responses/PeticionInvalida'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+  /auth/login:
+    post:
+      operationId: iniciarSesion
+      summary: Obtener un JWT con las credenciales de una cuenta
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/Credenciales'
+      responses:
+        '200':
+          description: Token emitido
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '400':
+          $ref: '#/components/responses/PeticionInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+  /auth/me:
+    get:
+      operationId: obtenerMiUsuario
+      summary: Consultar la cuenta autenticada
+      responses:
+        '200':
+          description: Cuenta asociada al token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+  /auth/logout:
+    post:
+      operationId: cerrarSesion
+      summary: Revocar el token presentado hasta que caduque
+      responses:
+        '204':
+          description: Sesión cerrada
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+  /api/v1/eventos:
+    get:
+      operationId: listarEventos
+      summary: Listar eventos de forma paginada
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+        - name: sort
+          in: query
+          description: Orden por campo y dirección. Repite el parámetro para aplicar varios criterios.
+          schema:
+            type: array
+            items:
+              type: string
+          example: ['id,asc']
+      responses:
+        '200':
+          description: Página de eventos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaEventos'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+    post:
+      operationId: crearEvento
+      summary: Crear un evento como ORGANIZADOR
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/EventoEscritura'
+                - required: [descripcion]
+                  properties:
+                    descripcion:
+                      type: string
+      responses:
+        '201':
+          description: Evento creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Evento'
+        '400':
+          $ref: '#/components/responses/PeticionInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+  /api/v1/eventos/id/{id}:
+    parameters:
+      - $ref: '#/components/parameters/EventoId'
+    get:
+      operationId: obtenerEventoPorId
+      summary: Consultar un evento por identificador
+      responses:
+        '200':
+          $ref: '#/components/responses/EventoEncontrado'
+        '400':
+          $ref: '#/components/responses/PeticionInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+  /api/v1/eventos/nombre/{nombre}:
+    parameters:
+      - name: nombre
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: obtenerEventoPorNombre
+      summary: Consultar un evento por su nombre exacto
+      responses:
+        '200':
+          $ref: '#/components/responses/EventoEncontrado'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+  /api/v1/eventos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/EventoId'
+    put:
+      operationId: editarEvento
+      summary: Editar un evento como ORGANIZADOR
+      description: La descripción y las fechas mantienen su valor si se omiten o se envían como null.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventoEscritura'
+      responses:
+        '200':
+          $ref: '#/components/responses/EventoEncontrado'
+        '400':
+          $ref: '#/components/responses/PeticionInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+    delete:
+      operationId: eliminarEvento
+      summary: Borrar un evento como ORGANIZADOR
+      responses:
+        '204':
+          description: Evento borrado
+        '400':
+          $ref: '#/components/responses/PeticionInvalida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  parameters:
+    EventoId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+  requestBodies:
+    Credenciales:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Credenciales'
+  schemas:
+    Credenciales:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          maxLength: 72
+          description: Máximo de 72 bytes en UTF-8 y al menos un carácter que no sea un espacio en blanco.
+    Usuario:
+      type: object
+      additionalProperties: false
+      required: [id, username, rol]
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        rol:
+          type: string
+          enum: [PARTICIPANTE, ORGANIZADOR]
+    Token:
+      type: object
+      additionalProperties: false
+      required: [token, tokenType]
+      properties:
+        token:
+          type: string
+          description: JWT firmado con HS256 que incluye sub, roles, exp y jti.
+        tokenType:
+          type: string
+          const: Bearer
+    EventoEscritura:
+      type: object
+      required: [nombre, organizadorId]
+      properties:
+        nombre:
+          type: string
+          minLength: 1
+          maxLength: 255
+        descripcion:
+          type: [string, 'null']
+          maxLength: 255
+        organizadorId:
+          type: integer
+          format: int64
+        fechaInicio:
+          $ref: '#/components/schemas/FechaLocal'
+        fechaFin:
+          $ref: '#/components/schemas/FechaLocal'
+    Evento:
+      type: object
+      additionalProperties: false
+      required: [id, nombre, fechaInicio, fechaFin, organizadorId]
+      properties:
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        fechaInicio:
+          $ref: '#/components/schemas/FechaLocal'
+        fechaFin:
+          $ref: '#/components/schemas/FechaLocal'
+        organizadorId:
+          type: [integer, 'null']
+          format: int64
+    FechaLocal:
+      type: [string, 'null']
+      description: Fecha y hora local en ISO 8601, sin zona horaria.
+      examples: ['2027-01-15T10:00:00']
+    PaginaEventos:
+      type: object
+      required: [content, number, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Evento'
+        number:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+    ApiError:
+      type: object
+      required: [timestamp, status, error, message, path]
+      properties:
+        timestamp:
+          type: string
+          description: Fecha y hora local en ISO 8601.
+        status:
+          type: integer
+        error:
+          type: string
+        message:
+          type: string
+        path:
+          type: string
+  responses:
+    EventoEncontrado:
+      description: Datos del evento
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Evento'
+    PeticionInvalida:
+      description: Datos de entrada inválidos
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NoAutenticado:
+      description: Credenciales incorrectas o token ausente, inválido, caducado o revocado
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            const: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Prohibido:
+      description: El usuario autenticado carece del permiso requerido
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NoEncontrado:
+      description: El evento o el organizador indicado no existe
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Conflicto:
+      description: El nombre ya existe o la operación entra en conflicto con los datos guardados
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'

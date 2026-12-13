@@ -2,6 +2,7 @@ package daw2a.gestioneventos.exception;
 
 import daw2a.gestioneventos.dto.ApiError;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -10,13 +11,14 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    @ExceptionHandler(EventoNoEncontradoException.class)
-    public ResponseEntity<ApiError> handleEventoNoEncontrado(
-            EventoNoEncontradoException ex,
+    @ExceptionHandler({EventoNoEncontradoException.class, OrganizadorNotFoundException.class})
+    public ResponseEntity<ApiError> handleNoEncontrado(
+            RuntimeException ex,
             HttpServletRequest request) {
 
         return error(HttpStatus.NOT_FOUND, ex.getMessage(), request);
@@ -27,6 +29,11 @@ public class ApiExceptionHandler {
             RuntimeException ex,
             HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiError> handleIntegridad(HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "La operación entra en conflicto con los datos existentes", request);
     }
 
     @ExceptionHandler(AuthenticationException.class)
@@ -46,6 +53,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleCuerpoInvalido(HttpServletRequest request) {
         return error(HttpStatus.BAD_REQUEST, "El cuerpo de la petición no es un JSON válido", request);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiError> handleParametroInvalido(HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "El parámetro de la petición no es válido", request);
     }
 
     private ResponseEntity<ApiError> error(HttpStatus status, String mensaje, HttpServletRequest request) {

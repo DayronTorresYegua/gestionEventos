@@ -16,11 +16,16 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
 
 import javax.crypto.SecretKey;
+import java.io.IOException;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
@@ -54,7 +59,7 @@ class AuthControladorTest {
     void registraComoParticipanteYRevocaSoloElTokenDeLaSesionCerrada() throws Exception {
         mvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
                         Map.of("username", "ana", "password", PASSWORD, "rol", "ORGANIZADOR"))))
-                .andExpect(status().isCreated())
+                .andExpect(sigueContrato("/auth/register", "post", 201))
                 .andExpect(jsonPath("$.rol").value("PARTICIPANTE"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
         var usuario = usuarios.findByUsername("ana").orElseThrow();
@@ -75,39 +80,62 @@ class AuthControladorTest {
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
         mvc.perform(post("/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer " + primero))
-                .andExpect(status().isNoContent());
+                .andExpect(sigueContrato("/auth/logout", "post", 204));
         mvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + primero))
-                .andExpect(status().isUnauthorized())
+                .andExpect(sigueContrato("/auth/me", "get", 401))
                 .andExpect(jsonPath("$.status").value(401));
         mvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + segundo))
                 .andExpect(status().isOk());
     }
 
     @Test
-    void protegeLasRutasYSoloPermiteEscrituraAlOrganizador() throws Exception {
+    void crudDeEventosRespetaLosPermisosYElContratoOpenApi() throws Exception {
         usuarios.save(new Usuario("lector", encoder.encode(PASSWORD), Rol.PARTICIPANTE));
         usuarios.save(new Usuario("gestor", encoder.encode(PASSWORD), Rol.ORGANIZADOR));
         var organizador = organizadores.save(Organizador.builder().nombre("Organizador JWT").build());
-        var inicio = LocalDateTime.now().plusDays(2);
         String evento = json.writeValueAsString(Map.of("nombre", "Evento protegido", "descripcion", "Prueba de permisos",
-                "organizadorId", organizador.getId(), "fechaInicio", inicio, "fechaFin", inicio.plusHours(2)));
+                "organizadorId", organizador.getId()));
 
         mvc.perform(get("/api/v1/eventos"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
         String lector = login("lector");
         mvc.perform(get("/api/v1/eventos").header(HttpHeaders.AUTHORIZATION, "Bearer " + lector))
-                .andExpect(status().isOk());
+                .andExpect(sigueContrato("/api/v1/eventos", "get", 200));
         mvc.perform(post("/api/v1/eventos").header(HttpHeaders.AUTHORIZATION, "Bearer " + lector)
                         .contentType(MediaType.APPLICATION_JSON).content(evento))
-                .andExpect(status().isForbidden())
+                .andExpect(sigueContrato("/api/v1/eventos", "post", 403))
                 .andExpect(jsonPath("$.path").value("/api/v1/eventos"));
 
         String gestor = login("gestor");
         mvc.perform(post("/api/v1/eventos").header(HttpHeaders.AUTHORIZATION, "Bearer " + gestor)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                                Map.of("nombre", "Sin descripción", "organizadorId", organizador.getId()))))
+                .andExpect(sigueContrato("/api/v1/eventos", "post", 400));
+        mvc.perform(post("/api/v1/eventos").header(HttpHeaders.AUTHORIZATION, "Bearer " + gestor)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                                Map.of("nombre", "Sin organizador", "descripcion", "Prueba de error",
+                                        "organizadorId", Long.MAX_VALUE))))
+                .andExpect(sigueContrato("/api/v1/eventos", "post", 404));
+        var creado = mvc.perform(post("/api/v1/eventos").header(HttpHeaders.AUTHORIZATION, "Bearer " + gestor)
                         .contentType(MediaType.APPLICATION_JSON).content(evento))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.nombre").value("Evento protegido"));
+                .andExpect(sigueContrato("/api/v1/eventos", "post", 201))
+                .andExpect(jsonPath("$.nombre").value("Evento protegido"))
+                .andReturn();
+        long id = json.readTree(creado.getResponse().getContentAsString()).required("id").asLong();
+
+        mvc.perform(get("/api/v1/eventos/id/{id}", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + lector))
+                .andExpect(sigueContrato("/api/v1/eventos/id/{id}", "get", 200))
+                .andExpect(jsonPath("$.id").value(id));
+        mvc.perform(put("/api/v1/eventos/{id}", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + gestor)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                                Map.of("nombre", "Evento editado", "organizadorId", organizador.getId()))))
+                .andExpect(sigueContrato("/api/v1/eventos/{id}", "put", 200))
+                .andExpect(jsonPath("$.nombre").value("Evento editado"));
+        mvc.perform(delete("/api/v1/eventos/{id}", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + gestor))
+                .andExpect(sigueContrato("/api/v1/eventos/{id}", "delete", 204));
+        mvc.perform(get("/api/v1/eventos/id/{id}", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + lector))
+                .andExpect(sigueContrato("/api/v1/eventos/id/{id}", "get", 404));
     }
 
     @Test
@@ -165,7 +193,7 @@ class AuthControladorTest {
     private String login(String username) throws Exception {
         var resultado = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(credenciales(username, PASSWORD)))
-                .andExpect(status().isOk())
+                .andExpect(sigueContrato("/auth/login", "post", 200))
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andReturn();
@@ -174,5 +202,49 @@ class AuthControladorTest {
 
     private String credenciales(String username, String password) {
         return json.writeValueAsString(Map.of("username", username, "password", password));
+    }
+
+    private ResultMatcher sigueContrato(String ruta, String metodo, int estado) throws IOException {
+        JsonNode contrato;
+        try (var yaml = getClass().getResourceAsStream("/static/api-docs/gestioneventos-v1.yaml")) {
+            assertThat(yaml).as("contrato OpenAPI versionado").isNotNull();
+            Object documento = new Yaml(new SafeConstructor(new LoaderOptions())).load(yaml);
+            contrato = json.valueToTree(documento);
+        }
+        JsonNode operacion = contrato.required("paths").required(ruta).required(metodo);
+        JsonNode seguridad = operacion.has("security") ? operacion.required("security") : contrato.required("security");
+        if (ruta.equals("/auth/login") || ruta.equals("/auth/register")) {
+            assertThat(seguridad.size()).isZero();
+        } else {
+            assertThat(seguridad.required(0).has("bearerAuth")).isTrue();
+        }
+        JsonNode respuesta = resolver(contrato, operacion.required("responses").required(Integer.toString(estado)));
+        return resultado -> {
+            status().is(estado).match(resultado);
+            for (var cabecera : respuesta.path("headers").properties()) {
+                String valor = cabecera.getValue().required("schema").required("const").asString();
+                header().string(cabecera.getKey(), valor).match(resultado);
+            }
+            if (!respuesta.has("content")) {
+                content().string("").match(resultado);
+                return;
+            }
+            content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON).match(resultado);
+            JsonNode esquema = resolver(contrato, respuesta.required("content").required("application/json").required("schema"));
+            JsonNode cuerpo = json.readTree(resultado.getResponse().getContentAsString());
+            for (JsonNode requerido : esquema.required("required")) {
+                assertThat(cuerpo.has(requerido.asString())).as("campo requerido %s", requerido.asString()).isTrue();
+            }
+            if (esquema.path("additionalProperties").isBoolean() && !esquema.path("additionalProperties").asBoolean()) {
+                assertThat(cuerpo.propertyNames()).allMatch(esquema.required("properties")::has);
+            }
+            if (estado >= 400) {
+                assertThat(cuerpo.required("status").asInt()).isEqualTo(estado);
+            }
+        };
+    }
+
+    private JsonNode resolver(JsonNode contrato, JsonNode nodo) {
+        return nodo.has("$ref") ? contrato.requiredAt(nodo.required("$ref").asString().substring(1)) : nodo;
     }
 }

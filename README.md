@@ -5,9 +5,9 @@
 > *Recomendado* (lista persistente de tokens revocados, refresh tokens) es
 > ampliación: ayuda a entender el tema, pero no sustituye al mínimo. Para
 > practicar cómo se conserva el historial y los datos al cambiar el esquema,
-> consulta la [guía de migraciones con Flyway](recursos/GestionEventos/MIGRACIONES-FLYWAY.md).
-> El [README del proyecto inicial](recursos/GestionEventos/README.md) describe el
-> starter; sus avisos sobre seguridad pendiente son anteriores a esta tarea.
+> consulta la [guía de migraciones con Flyway](GestionEventos-Java25/GestionEventos/MIGRACIONES-FLYWAY.md).
+> El [README de la API](GestionEventos-Java25/GestionEventos/README.md) incluye
+> el arranque, las rutas protegidas y los ejemplos de autenticación.
 
 ## Objetivo
 
@@ -16,7 +16,7 @@ Añadir autenticación y autorización JWT a una API REST de gestión de eventos
 ## Contenidos y Recursos
 
 - `01-SeguridadJWT.md`: Enunciado detallado con requisitos mínimos y recomendaciones.
-- `recursos/GestionEventos/`: Proyecto base (Spring Boot 4.0.5, Gradle, JPA, H2) con la API de eventos ya implementada (controladores, servicios, repositorios, DTOs y tests).
+- [Proyecto Spring Boot](GestionEventos-Java25/GestionEventos/) con Gradle, JPA y H2.
 
 ## Tareas
 
@@ -52,7 +52,8 @@ explica cómo trasladar este criterio a restricciones sobre datos existentes.
 
 - Repositorio Git con el código completo de la API segura.
 - Declaración de uso de IA cumplimentada (ver plantilla en `00-recursos-comunes/plantillas/`).
-- Migraciones Flyway, contrato OpenAPI y pruebas de conformidad del slice.
+- [Migraciones Flyway](GestionEventos-Java25/GestionEventos/src/main/resources/db/migration), [contrato OpenAPI](GestionEventos-Java25/GestionEventos/src/main/resources/static/api-docs/gestioneventos-v1.yaml) y [pruebas de conformidad](GestionEventos-Java25/GestionEventos/src/test/java/daw2a/gestioneventos/web/AuthControladorTest.java).
+- [Colección de peticiones HTTP](GestionEventos-Java25/GestionEventos/evidencias/verificar_seguridad.py).
 
 ## Requisitos técnicos
 
