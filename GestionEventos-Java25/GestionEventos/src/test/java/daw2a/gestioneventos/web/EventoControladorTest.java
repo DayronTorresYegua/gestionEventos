@@ -6,6 +6,7 @@ import daw2a.gestioneventos.dto.EventoResponseDTO;
 import daw2a.gestioneventos.servicio.EventoServicio;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.data.domain.Page;
@@ -20,6 +21,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(EventoControlador.class)
+@AutoConfigureMockMvc(addFilters = false)
 class EventoControladorTest {
 
     @Autowired

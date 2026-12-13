@@ -1,6 +1,7 @@
 package daw2a.gestioneventos.dto;
 
 import lombok.*;
+import org.springframework.http.HttpStatus;
 
 import java.time.LocalDateTime;
 
@@ -14,4 +15,7 @@ public class ApiError {
     private String message;
     private String path;
 
+    public static ApiError of(HttpStatus status, String message, String path) {
+        return new ApiError(LocalDateTime.now(), status.value(), status.getReasonPhrase(), message, path);
+    }
 }

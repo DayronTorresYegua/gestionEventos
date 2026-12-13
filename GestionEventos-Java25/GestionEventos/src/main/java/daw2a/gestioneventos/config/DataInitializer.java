@@ -3,9 +3,14 @@ package daw2a.gestioneventos.config;
 import daw2a.gestioneventos.dominio.Evento;
 import daw2a.gestioneventos.dominio.Organizador;
 import daw2a.gestioneventos.dominio.Participante;
+import daw2a.gestioneventos.dominio.Rol;
+import daw2a.gestioneventos.dominio.Usuario;
+import daw2a.gestioneventos.dto.CredencialesRequest;
 import daw2a.gestioneventos.repo.EventoRepo;
 import daw2a.gestioneventos.repo.OrganizadorRepo;
 import daw2a.gestioneventos.repo.ParticipanteRepo;
+import daw2a.gestioneventos.repo.UsuarioRepo;
+import jakarta.validation.Validator;
 import net.datafaker.Faker;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
@@ -13,6 +18,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,6 +28,26 @@ import java.util.Random;
 @Configuration
 @Profile("dev")
 public class DataInitializer {
+
+    @Bean
+    ApplicationRunner loadOrganizer(UsuarioRepo usuarios, PasswordEncoder encoder, Validator validator,
+                                    @Value("${app.auth.dev-organizer.username:organizador-demo}") String username,
+                                    @Value("${app.auth.dev-organizer.password:}") String password) {
+        return args -> {
+            if (password.isEmpty()) {
+                return;
+            }
+            if (!validator.validate(new CredencialesRequest(username, password)).isEmpty()) {
+                throw new IllegalArgumentException("Las credenciales del organizador de desarrollo no son válidas");
+            }
+            var existente = usuarios.findByUsername(username);
+            if (existente.isEmpty()) {
+                usuarios.save(new Usuario(username, encoder.encode(password), Rol.ORGANIZADOR));
+            } else if (existente.get().getRol() != Rol.ORGANIZADOR) {
+                throw new IllegalStateException("El nombre del organizador de desarrollo ya pertenece a un participante");
+            }
+        };
+    }
 
     @Bean
     ApplicationRunner loadData(OrganizadorRepo organizadorRepo,
